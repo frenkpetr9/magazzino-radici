@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Magazzino — Radici Profonde</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #f5f0eb;
+    color: #1a1a1a;
+    min-height: 100vh;
+    padding: 24px 16px 48px;
+  }
+  header { max-width: 720px; margin: 0 auto 32px; }
+  header h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.3px; }
+  header p { font-size: 13px; color: #888; margin-top: 4px; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 16px;
+    max-width: 720px;
+    margin: 0 auto;
+  }
+  .card {
+    background: #fff;
+    border-radius: 16px;
+    padding: 24px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.07);
+    cursor: pointer;
+    transition: box-shadow 0.15s, transform 0.15s;
+  }
+  .card:hover {
+    box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+    transform: translateY(-2px);
+  }
+  .card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; }
+  .card-title { font-size: 15px; font-weight: 600; }
+  .card-source { font-size: 12px; color: #aaa; margin-top: 2px; }
+  .badge { font-size: 11px; padding: 3px 9px; border-radius: 20px; font-weight: 500; }
+  .badge.ok    { background: #e8f5e9; color: #2e7d32; }
+  .badge.low   { background: #fff3e0; color: #e65100; }
+  .badge.empty { background: #fce4ec; color: #c62828; }
+  .qty-block { display: flex; align-items: baseline; gap: 6px; margin: 8px 0 20px; }
+  .qty-number { font-size: 52px; font-weight: 700; line-height: 1; letter-spacing: -2px; }
+  .qty-unit { font-size: 16px; color: #888; }
+  .movimenti { border-top: 1px solid #f0f0f0; padding-top: 14px; }
+  .mov-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: #aaa; margin-bottom: 8px; }
+  .mov-row { display: flex; justify-content: space-between; align-items: center; padding: 5px 0; font-size: 13px; border-bottom: 1px solid #fafafa; }
+  .mov-row:last-child { border-bottom: none; }
+  .mov-date { color: #aaa; font-size: 12px; min-width: 44px; }
+  .mov-desc { color: #444; flex: 1; padding: 0 8px; }
+  .mov-qty { font-weight: 600; }
+  .mov-qty.entrata { color: #2e7d32; }
+  .mov-qty.uscita  { color: #c62828; }
+  .hint { font-size: 11px; color: #ccc; text-align: center; margin-top: 12px; }
+  .updated { max-width: 720px; margin: 24px auto 0; font-size: 12px; color: #bbb; text-align: right; }
+
+  @media (max-width: 480px) {
+    body { padding: 20px 12px 48px; }
+    header { margin-bottom: 20px; }
+    header h1 { font-size: 20px; }
+    .grid { grid-template-columns: 1fr; gap: 12px; }
+    .card { padding: 20px; }
+    .qty-number { font-size: 64px; }
+    .qty-unit { font-size: 18px; }
+    .fin-pill .val { font-size: 15px; }
+    .fin-pill .lbl { font-size: 10px; }
+    .modal { border-radius: 20px 20px 0 0; padding: 20px 20px 48px; }
+    .modal-title { font-size: 22px; }
+    .modal-stats { gap: 8px; }
+    .stat-val { font-size: 22px; }
+    .modal-fin { gap: 8px; }
+    .f-val { font-size: 18px; }
+  }
+  .card-financials {
+    display: flex; gap: 8px; margin: 0 0 16px;
+  }
+  .fin-pill {
+    flex: 1; background: #f8f8f8; border-radius: 10px;
+    padding: 9px 10px; text-align: center;
+  }
+  .fin-pill .val { font-size: 14px; font-weight: 700; }
+  .fin-pill .lbl { font-size: 10px; color: #aaa; margin-top: 1px; }
+  .fin-pill .val.green { color: #2e7d32; }
+  .fin-pill .val.orange { color: #e65100; }
+  .modal-fin {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 24px;
+  }
+  .fin-box { background: #f8f8f8; border-radius: 12px; padding: 14px 16px; }
+  .fin-box .f-lbl { font-size: 11px; color: #aaa; margin-bottom: 4px; }
+  .fin-box .f-val { font-size: 20px; font-weight: 700; letter-spacing: -0.5px; }
+  .fin-box .f-val.green  { color: #2e7d32; }
+  .fin-box .f-val.red    { color: #c62828; }
+  .fin-box .f-val.orange { color: #e65100; }
+  .fin-box .f-sub { font-size: 11px; color: #bbb; margin-top: 3px; }
+
+  /* ── MODAL ── */
+  .overlay {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.35);
+    backdrop-filter: blur(2px);
+    z-index: 100;
+    justify-content: center;
+    align-items: flex-end;
+    padding: 0;
+  }
+  .overlay.open { display: flex; }
+  .modal {
+    background: #fff;
+    border-radius: 24px 24px 0 0;
+    width: 100%;
+    max-width: 600px;
+    max-height: 88vh;
+    overflow-y: auto;
+    padding: 28px 24px 40px;
+    animation: slideUp 0.25s ease;
+  }
+  @keyframes slideUp { from { transform: translateY(60px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+  .modal-drag { width: 40px; height: 4px; background: #e0e0e0; border-radius: 2px; margin: 0 auto 24px; }
+  .modal-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 6px; }
+  .modal-title { font-size: 20px; font-weight: 700; letter-spacing: -0.3px; }
+  .close-btn {
+    width: 32px; height: 32px; border-radius: 50%;
+    background: #f0f0f0; border: none; cursor: pointer;
+    font-size: 16px; color: #666; display: flex; align-items: center; justify-content: center;
+  }
+  .close-btn:hover { background: #e0e0e0; }
+  .modal-sub { font-size: 13px; color: #aaa; margin-bottom: 20px; }
+  .modal-stats {
+    display: grid; grid-template-columns: 1fr 1fr 1fr;
+    gap: 12px; margin-bottom: 24px;
+  }
+  .stat-box { background: #f8f8f8; border-radius: 12px; padding: 14px; text-align: center; }
+  .stat-val { font-size: 24px; font-weight: 700; letter-spacing: -1px; }
+  .stat-val.green { color: #2e7d32; }
+  .stat-val.red   { color: #c62828; }
+  .stat-val.main  { color: #1a1a1a; }
+  .stat-lbl { font-size: 11px; color: #aaa; margin-top: 2px; }
+  .section-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: #aaa; margin-bottom: 12px; }
+  .detail-row {
+    display: grid;
+    grid-template-columns: 52px 1fr auto;
+    gap: 0 12px;
+    padding: 11px 0;
+    border-bottom: 1px solid #f5f5f5;
+    align-items: start;
+  }
+  .detail-row:last-child { border-bottom: none; }
+  .detail-date { font-size: 12px; color: #aaa; padding-top: 1px; }
+  .detail-info { }
+  .detail-note { font-size: 13px; color: #1a1a1a; }
+  .detail-cliente { font-size: 12px; color: #888; margin-top: 2px; }
+  .detail-acq { font-size: 11px; color: #bbb; margin-top: 2px; }
+  .detail-qty { font-size: 15px; font-weight: 700; text-align: right; padding-top: 1px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Magazzino</h1>
+  <p>Radici Profonde — giacenze aggiornate</p>
+</header>
+
+<div class="grid" id="grid"></div>
+<div class="updated" id="updated"></div>
+
+<!-- Modal dettaglio -->
+<div class="overlay" id="overlay" onclick="closeModal(event)">
+  <div class="modal" id="modal">
+    <div class="modal-drag"></div>
+    <div id="modal-content"></div>
+  </div>
+</div>
+
+<script>
+// ── DATI MAGAZZINO ─────────────────────────────────────────────────
+// Aggiornato da Claude in chat ad ogni movimento.
+const AGGIORNATO = "2026-06-20";
+
+const prodotti = [
+  {
+    id: "vino-nero",
+    nome: "Vino Nero",
+    fornitore: "Rodolfo Mariella",
+    unita: "bottiglie",
+    soglia_bassa: 4,
+    prezzo_vendita: 6.00,   // € per unità
+    movimenti: [
+      {
+        data: "2026-06-16",
+        tipo: "entrata",
+        qty: 14,
+        valore: 35.00,       // spesa totale del lotto
+        note: "Acquisto da Rodolfo Mariella",
+        acq: "ACQ/2026/00041"
+      }
+      // Esempio uscita: { data:"2026-06-21", tipo:"uscita", qty:2, valore:12.00, cliente:"Mario Rossi" }
+    ]
+  }
+];
+// ── FINE DATI ──────────────────────────────────────────────────────
+
+function calcGiacenza(movimenti) {
+  return movimenti.reduce((acc, m) => acc + (m.tipo === "entrata" ? m.qty : -m.qty), 0);
+}
+function calcTotale(movimenti, tipo) {
+  return movimenti.filter(m => m.tipo === tipo).reduce((acc, m) => acc + m.qty, 0);
+}
+function calcValore(movimenti, tipo) {
+  return movimenti.filter(m => m.tipo === tipo && m.valore)
+    .reduce((acc, m) => acc + m.valore, 0);
+}
+function fmt(n) { return "€" + n.toFixed(2).replace(".", ","); }
+function formatData(iso) {
+  const [y, mo, d] = iso.split("-");
+  return `${d}/${mo}`;
+}
+function badgeClass(g, s) { return g <= 0 ? "empty" : g <= s ? "low" : "ok"; }
+function badgeLabel(g, s) { return g <= 0 ? "esaurito" : g <= s ? "scorta bassa" : "disponibile"; }
+
+// ── RENDER GRIGLIA ──
+const grid = document.getElementById("grid");
+prodotti.forEach((p, idx) => {
+  const giacenza = calcGiacenza(p.movimenti);
+  const bc = badgeClass(giacenza, p.soglia_bassa);
+  const bl = badgeLabel(giacenza, p.soglia_bassa);
+  const ultimi = [...p.movimenti].reverse().slice(0, 3);
+
+  const movsHtml = ultimi.map(m => `
+    <div class="mov-row">
+      <span class="mov-date">${formatData(m.data)}</span>
+      <span class="mov-desc">${m.cliente ? m.cliente : m.note}</span>
+      <span class="mov-qty ${m.tipo}">${m.tipo === "entrata" ? "+" : "-"}${m.qty}</span>
+    </div>`).join("");
+
+  const spesaTot   = calcValore(p.movimenti, "entrata");
+  const ricavoTot  = calcValore(p.movimenti, "uscita");
+  const ricavoPot  = giacenza * (p.prezzo_vendita || 0);
+  const costoUnit  = spesaTot / calcTotale(p.movimenti, "entrata") || 0;
+  const margPot    = ricavoPot - giacenza * costoUnit;
+
+  const card = document.createElement("div");
+  card.className = "card";
+  card.onclick = () => openModal(idx);
+  card.innerHTML = `
+    <div class="card-header">
+      <div>
+        <div class="card-title">${p.nome}</div>
+        <div class="card-source">${p.fornitore}</div>
+      </div>
+      <span class="badge ${bc}">${bl}</span>
+    </div>
+    <div class="qty-block">
+      <span class="qty-number">${giacenza}</span>
+      <span class="qty-unit">${p.unita}</span>
+    </div>
+    <div class="card-financials">
+      <div class="fin-pill">
+        <div class="val">${fmt(spesaTot)}</div>
+        <div class="lbl">spesa</div>
+      </div>
+      <div class="fin-pill">
+        <div class="val green">${fmt(ricavoPot)}</div>
+        <div class="lbl">ricavo pot.</div>
+      </div>
+      <div class="fin-pill">
+        <div class="val orange">${fmt(margPot)}</div>
+        <div class="lbl">margine pot.</div>
+      </div>
+    </div>
+    <div class="movimenti">
+      <div class="mov-title">Ultimi movimenti</div>
+      ${movsHtml}
+    </div>
+    <div class="hint">clicca per vedere tutto</div>`;
+  grid.appendChild(card);
+});
+
+document.getElementById("updated").textContent =
+  "Aggiornato il " + AGGIORNATO.split("-").reverse().join("/");
+
+// ── MODAL ──
+function openModal(idx) {
+  const p = prodotti[idx];
+  const giacenza = calcGiacenza(p.movimenti);
+  const totEntrate = calcTotale(p.movimenti, "entrata");
+  const totUscite  = calcTotale(p.movimenti, "uscita");
+  const bc = badgeClass(giacenza, p.soglia_bassa);
+  const bl = badgeLabel(giacenza, p.soglia_bassa);
+
+  const spesaTot  = calcValore(p.movimenti, "entrata");
+  const ricavoGen = calcValore(p.movimenti, "uscita");
+  const costoUnit = spesaTot / totEntrate || 0;
+  const ricavoPot = giacenza * (p.prezzo_vendita || 0);
+  const margPot   = ricavoPot - giacenza * costoUnit;
+  const margReal  = ricavoGen - calcTotale(p.movimenti,"uscita") * costoUnit;
+
+  const righe = [...p.movimenti].reverse().map(m => {
+    const isEntrata = m.tipo === "entrata";
+    const segno = isEntrata ? "+" : "-";
+    const colore = isEntrata ? "green" : "red";
+    const chi = m.cliente
+      ? `<div class="detail-cliente">→ ${m.cliente}</div>`
+      : `<div class="detail-cliente">${m.note}</div>`;
+    const ref = m.acq ? `<div class="detail-acq">${m.acq}</div>` : "";
+    const val = m.valore ? `<div class="detail-acq">${fmt(m.valore)}</div>` : "";
+    return `
+      <div class="detail-row">
+        <div class="detail-date">${formatData(m.data)}</div>
+        <div class="detail-info">
+          <div class="detail-note">${isEntrata ? "Acquisto" : "Vendita"}</div>
+          ${chi}${ref}${val}
+        </div>
+        <div class="detail-qty ${colore}">${segno}${m.qty}</div>
+      </div>`;
+  }).join("");
+
+  document.getElementById("modal-content").innerHTML = `
+    <div class="modal-header">
+      <div><div class="modal-title">${p.nome}</div></div>
+      <button class="close-btn" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-sub">${p.fornitore} &nbsp;·&nbsp; <span class="badge ${bc}" style="display:inline-block">${bl}</span>
+      &nbsp;·&nbsp; ${p.prezzo_vendita ? fmt(p.prezzo_vendita) + "/" + p.unita.replace(/e$/,"a") : ""}
+    </div>
+
+    <div class="modal-stats" style="margin-bottom:16px">
+      <div class="stat-box"><div class="stat-val main">${giacenza}</div><div class="stat-lbl">in stock</div></div>
+      <div class="stat-box"><div class="stat-val green">+${totEntrate}</div><div class="stat-lbl">acquistate</div></div>
+      <div class="stat-box"><div class="stat-val red">${totUscite > 0 ? "-" : ""}${totUscite}</div><div class="stat-lbl">vendute</div></div>
+    </div>
+
+    <div class="modal-fin">
+      <div class="fin-box">
+        <div class="f-lbl">Spesa totale</div>
+        <div class="f-val red">${fmt(spesaTot)}</div>
+        <div class="f-sub">${fmt(costoUnit)} / ${p.unita.replace(/e$/,"a")}</div>
+      </div>
+      <div class="fin-box">
+        <div class="f-lbl">Ricavo generato</div>
+        <div class="f-val green">${fmt(ricavoGen)}</div>
+        <div class="f-sub">margine ${fmt(margReal)}</div>
+      </div>
+      <div class="fin-box">
+        <div class="f-lbl">Ricavo potenziale</div>
+        <div class="f-val orange">${fmt(ricavoPot)}</div>
+        <div class="f-sub">se vendi tutto</div>
+      </div>
+      <div class="fin-box">
+        <div class="f-lbl">Margine potenziale</div>
+        <div class="f-val green">${fmt(margPot)}</div>
+        <div class="f-sub">a ${fmt(p.prezzo_vendita || 0)} / unità</div>
+      </div>
+    </div>
+
+    <div class="section-title">Tutte le transazioni</div>
+    ${righe}`;
+
+  document.getElementById("overlay").classList.add("open");
+}
+
+function closeModal(e) {
+  if (!e || e.target === document.getElementById("overlay")) {
+    document.getElementById("overlay").classList.remove("open");
+  }
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+</script>
+</body>
+</html>
